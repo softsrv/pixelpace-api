@@ -1,0 +1,23 @@
+# Air live-reload configuration
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  cmd = "go build -o ./tmp/main ./cmd/api"
+  entrypoint = ["./tmp/main"]
+  include_ext = ["go", "sql"]
+  exclude_dir = ["tmp", "bin", "vendor", ".git", ".local"]
+  exclude_regex = ["_test\\.go$"]
+  delay = 500
+
+[log]
+  time = true
+
+[color]
+  main = "magenta"
+  watcher = "cyan"
+  build = "yellow"
+  runner = "green"
+
+[misc]
+  clean_on_exit = true

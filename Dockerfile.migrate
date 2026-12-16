@@ -1,0 +1,13 @@
+# The schema migrations as an image: golang-migrate with this repository's
+# db/migrations baked in at /migrations. CI publishes it as
+# trriplejay/pixelpace-api-migrate with the same tags as the API image, so a
+# deployment applies exactly the migrations its API version expects. The
+# pixelpace-tools stacks run it as their one-shot migrate service.
+#
+#   docker run --rm trriplejay/pixelpace-api-migrate -database "$DATABASE_URL" up
+FROM migrate/migrate:v4.20.1
+
+COPY db/migrations /migrations
+
+ENTRYPOINT ["migrate", "-path", "/migrations"]
+CMD ["--help"]

@@ -1,0 +1,18 @@
+# Development image for pixelpace-tools' compose.development.yaml: the Go
+# toolchain and air. The source tree
+# is bind-mounted at /src at run time, so nothing is copied in; air watches
+# the mount, rebuilds the binary, and restarts the API.
+FROM golang:1.27.2-alpine
+
+RUN go install github.com/air-verse/air@v1.67.4
+
+WORKDIR /src
+
+# Settings come from the environment (the compose file sets them); a mounted
+# dotenv file at CONFIG_FILE is optional.
+ENV CONFIG_FILE=
+ENV PORT=8081
+
+EXPOSE 8081
+
+CMD ["air"]

@@ -1,0 +1,16 @@
+# Secrets
+.env
+
+# Tool state
+.local/
+
+# Build output
+bin/
+tmp/
+
+# Test output
+coverage.out
+*.test
+
+# OS metadata
+.DS_Store
