@@ -215,15 +215,15 @@ if [ "$valkey_ready" -ne 1 ]; then
   exit 1
 fi
 
-for f in $(printf '%s\n' db/migrations/*.up.sql | sort); do
-  echo "Applying migration: $f"
-  if ! run_bounded "$MIGRATION_TIMEOUT" "migration $f" docker exec -i "$PG_CONTAINER" psql -U postgres -d pixelpace_test -v ON_ERROR_STOP=1 < "$f" >/dev/null; then
-    echo "Error: Migration failed: $f" >&2
-    exit 1
-  fi
-done
-
 export TEST_DATABASE_URL="postgres://postgres:postgres@127.0.0.1:${PG_PORT}/pixelpace_test?sslmode=disable"
+
+# Apply the schema the way the stacks do: the API's own `migrate up`.
+# CONFIG_FILE=/dev/null keeps a local ./.env out of it.
+echo "Applying migrations"
+if ! run_bounded "$MIGRATION_TIMEOUT" "migrate up" env CONFIG_FILE=/dev/null DATABASE_URL="$TEST_DATABASE_URL" go run ./cmd/api migrate up; then
+  echo "Error: migrations failed" >&2
+  exit 1
+fi
 export VALKEY_ADDR="127.0.0.1:${VALKEY_PORT}"
 
 # -v so every skip is visible: the integration tests skip when their service is

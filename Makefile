@@ -59,18 +59,23 @@ lint:
 
 ## ── Database ─────────────────────────────────────────────────────────────────
 
+# The API binary applies its own migrations (`api migrate`, cmd/api/migrate.go,
+# from the files embedded from db/migrations) against DATABASE_URL.
 migrate-up:
-	migrate -path db/migrations -database "$(DATABASE_URL)" up
+	go run ./cmd/api migrate up
 
 migrate-down:
-	migrate -path db/migrations -database "$(DATABASE_URL)" down 1
-
-migrate-create:
-	@test -n "$(NAME)" || (echo "Usage: make migrate-create NAME=<name>" && exit 1)
-	migrate create -ext sql -dir db/migrations -seq $(NAME)
+	go run ./cmd/api migrate down 1
 
 migrate-status:
-	migrate -path db/migrations -database "$(DATABASE_URL)" version
+	go run ./cmd/api migrate version
+
+# The next NNNNNN_<name>.up.sql / .down.sql pair in db/migrations.
+migrate-create:
+	@test -n "$(NAME)" || (echo "Usage: make migrate-create NAME=<name>" && exit 1)
+	@last=$$(ls db/migrations/*.up.sql | sed 's|.*/||; s|_.*||' | sort -n | tail -1); \
+	  next=$$(printf '%06d' $$(expr $$last + 1)); \
+	  for d in up down; do f=db/migrations/$${next}_$(NAME).$$d.sql; touch $$f; echo $$f; done
 
 sqlc-generate:
 	$(SQLC) generate -f db/sqlc.yaml

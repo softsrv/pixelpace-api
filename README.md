@@ -16,11 +16,24 @@ To run the API on its own you need Postgres 17 and Valkey, with the migrations i
 
 ```sh
 cp .env.example .env     # then fill in JWT_SECRET and anything else that differs
-make migrate-up          # needs the golang-migrate CLI
+make migrate-up          # go run ./cmd/api migrate up
 make run                 # listens on PORT (default 8081)
 ```
 
 `GET /health` reports liveness and `GET /ready` checks the database.
+
+### Migrations
+
+The binary carries the migrations in `db/migrations` (embedded at build time) and applies them itself. The server never migrates on startup; that is a separate one-shot step, so a failed migration stops there rather than crash-looping the API:
+
+```sh
+api migrate up          # apply every pending migration (the stacks run this before the API)
+api migrate down [N]    # roll back N migrations (default 1)
+api migrate version     # current version; exits 1 if a migration failed half-way (dirty)
+api migrate force V     # after fixing a failed migration by hand, record version V
+```
+
+It needs only `DATABASE_URL`, read the same way as the server's settings. Two runs started together are safe: Postgres's advisory lock lets one apply each migration. In the image the binary is `./api` and the entrypoint, so `docker run … trriplejay/pixelpace-api migrate up` works. Locally, `make migrate-up`, `migrate-down` and `migrate-status` run it with `go run`.
 
 ## Configuration
 
@@ -59,4 +72,4 @@ make fmt lint
 
 See [CLAUDE.md](CLAUDE.md) for the architecture, the auth design and the full command list, and [docs/architecture.md](docs/architecture.md) for the race lifecycle and telemetry.
 
-On pushes to `main` that pass CI, GitHub Actions publishes `trriplejay/pixelpace-api` and `trriplejay/pixelpace-api-migrate` (the migrations, which pixelpace-tools' production stack applies before starting the API) to Docker Hub with `latest` and `sha-<short>` tags.
+On pushes to `main` that pass CI, GitHub Actions publishes `trriplejay/pixelpace-api` to Docker Hub with `latest` and `sha-<short>` tags.

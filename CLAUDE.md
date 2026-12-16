@@ -19,10 +19,10 @@ make fmt              # gofmt the repo
 make lint             # golangci-lint run
 
 # Database
-make migrate-up                   # Apply pending migrations
-make migrate-down                 # Roll back last migration
-make migrate-create NAME=<name>   # Create new migration pair
-make migrate-status               # Show current migration version
+make migrate-up                   # Apply pending migrations (go run ./cmd/api migrate up)
+make migrate-down                 # Roll back last migration (migrate down 1)
+make migrate-create NAME=<name>   # Create the next NNNNNN_<name>.up/.down.sql pair
+make migrate-status               # Show current migration version (migrate version)
 make sqlc-generate                # Regenerate internal/db/ from db/queries/
 make sqlc-install                 # Install the pinned sqlc (SQLC_VERSION in Makefile)
 make sqlc-check                   # Verify internal/db/ matches what sqlc generates (CI fails when internal/db is stale); fails if sqlc is not the pinned version
@@ -62,7 +62,8 @@ Middleware (internal/http/middleware/)  ← auth, CORS, rate limiting, security 
 
 | Package | Purpose |
 |---|---|
-| `cmd/api` | Bootstrap: configuration, dependency wiring, background workers, HTTP startup and shutdown |
+| `cmd/api` | Bootstrap: configuration, dependency wiring, background workers, HTTP startup and shutdown; the `migrate` subcommand (`migrate.go`) |
+| `db` | `embed.go` embeds `db/migrations` into the binary (`db.Migrations`); also holds `queries/` and the sqlc config |
 | `cmd/prsize` | CI pull-request size guard: counts changed files and lines against the bound in `.github/pr-size.json` and exits 1 past it |
 | `internal/app` | `AuthService`, `UserService`, `RoomService`, `RaceService`, `QuickMatchService`, `FriendService`, `LeaderboardService`, `Concept2Service`, and `RunTokenCleanup` |
 | `internal/auth` | JWT issue/validate, token hashing (SHA-256), refresh/reset/verification token generation |
@@ -115,7 +116,7 @@ In-memory (`sync.Map`), not shared across instances. Key functions: `IPKeyFunc`,
 
 ## Database
 
-Migrations in `db/migrations/` (golang-migrate, applied by the tools stacks' one-shot `migrate` service before the API starts, or by hand with `make migrate-up` — never by the API itself). SQL queries in `db/queries/` — edit these, then run `make sqlc-generate` to regenerate `internal/db/`.
+Migrations in `db/migrations/` (golang-migrate format). `db/embed.go` embeds them into the binary, and `api migrate up|down [N]|version|force V` (`cmd/api/migrate.go`, golang-migrate as a library over pgx/v5) applies them to `DATABASE_URL`. The tools stacks run `migrate up` from the same image as a one-shot service before the API starts; the server itself never migrates on startup. `TestEmbeddedMigrationsMatchDisk` fails if the embed misses a file. SQL queries in `db/queries/` — edit these, then run `make sqlc-generate` to regenerate `internal/db/`.
 
 pgxpool config: max 25 conns (`DB_MAX_CONNS`), min 5, max lifetime 1h, idle timeout 10min, health check 1min.
 
@@ -134,7 +135,7 @@ Copy `.env.example` to `.env`. The API loads it itself at startup with godotenv 
 
 ## Deploy and consumers
 
-On pushes to `main` that pass CI, GitHub Actions publishes `trriplejay/pixelpace-api` and the migrations image `trriplejay/pixelpace-api-migrate` (`Dockerfile.migrate`) to Docker Hub, both with `latest` and `sha-<short>` tags. pixelpace-tools' `compose.production.yaml` runs them behind Caddy at `API_BASE_URL`, applying migrations on every `up`.
+On pushes to `main` that pass CI, GitHub Actions publishes `trriplejay/pixelpace-api` to Docker Hub with `latest` and `sha-<short>` tags. pixelpace-tools' `compose.production.yaml` runs it behind Caddy at `API_BASE_URL`, and runs the same image as `api migrate up` before the server on every `up`.
 
 ## Agent skills
 
