@@ -30,6 +30,16 @@ import (
 )
 
 func main() {
+	// `api migrate ...` applies the embedded migrations and exits; with no
+	// arguments the binary runs the server.
+	if len(os.Args) > 1 {
+		if os.Args[1] != "migrate" {
+			fmt.Fprintf(os.Stderr, "api: unknown command %q\n\nusage: api            run the server\n       api migrate    apply database migrations (api migrate -h)\n", os.Args[1])
+			os.Exit(2)
+		}
+		os.Exit(runMigrate(os.Args[2:], os.Stdout, os.Stderr))
+	}
+
 	if err := loadConfigFile(); err != nil {
 		slog.Error("load config file", "error", err)
 		os.Exit(1)

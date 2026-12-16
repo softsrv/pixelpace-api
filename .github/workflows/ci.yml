@@ -84,7 +84,6 @@ jobs:
       - name: Docker images build
         run: |
           docker build -t pixelpace-api:ci .
-          docker build -f Dockerfile.migrate -t pixelpace-api-migrate:ci .
 
       - name: Lint
         uses: golangci/golangci-lint-action@v8
@@ -94,13 +93,12 @@ jobs:
       - name: Unit tests
         run: go test ./...
 
+      # With the API's own subcommand, as the stacks do; the integration tests
+      # then run against the migrated schema.
       - name: Apply migrations
-        run: |
-          for f in $(ls db/migrations/*.up.sql | sort); do
-            psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"
-          done
+        run: go run ./cmd/api migrate up
         env:
-          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/pixelpace_test?sslmode=disable
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/pixelpace_test?sslmode=disable
 
       # -p 1: every DB-backed package shares the one test database, so run
       # packages one at a time to keep their fixtures from interleaving.
@@ -154,24 +152,3 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-      # The migrations image carries the same tags as the API image, so a
-      # deployment pins both to one version.
-      - name: Migrations image tags and labels
-        id: migrate-meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.IMAGE }}-migrate
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=sha,format=short
-
-      - name: Build and push migrations image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: Dockerfile.migrate
-          platforms: linux/amd64
-          push: true
-          tags: ${{ steps.migrate-meta.outputs.tags }}
-          labels: ${{ steps.migrate-meta.outputs.labels }}
