@@ -143,7 +143,8 @@ func (s *Concept2Service) RunPoster(ctx context.Context, interval time.Duration)
 // (422 and other permanent 4xx) is failed with Concept2's message; a 5xx,
 // rate limit, network failure or unreadable reply keeps it pending, retried
 // after a capped exponential gap for as long as it takes. Tokens that will
-// not open or refresh set the connection needs_reconnect and leave its posts
+// not open or refresh, or lack the scope to add results (403), set the
+// connection needs_reconnect and leave its posts
 // pending, attempts unchanged, with nothing sent. It returns how many posts
 // it posted, and an error only when the database fails.
 func (s *Concept2Service) PostDue(ctx context.Context) (int, error) {
@@ -255,6 +256,11 @@ func (s *Concept2Service) postOne(ctx context.Context, post db.ClaimDueConcept2P
 		c2ResultID = 0
 	case errors.Is(err, concept2.ErrUnauthorized):
 		return false, s.awaitReconnect(ctx, post, "concept2 refused the refreshed access token", true)
+	case errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusForbidden:
+		// The token lacks the scope Add Result needs (Concept2 answers 403;
+		// before January 2027 it answered 404). The result itself is fine, so
+		// it waits for the user to reconnect and grant the scope again.
+		return false, s.awaitReconnect(ctx, post, "concept2 access token lacks the results:write scope", true)
 	case errors.As(err, &apiErr) && permanentLogbookError(apiErr.StatusCode):
 		return false, s.failPost(ctx, post, apiErr.Error())
 	default:
@@ -308,6 +314,9 @@ func (s *Concept2Service) refreshTokens(ctx context.Context, post db.ClaimDueCon
 	switch {
 	case err == nil:
 	case errors.As(err, &apiErr) && permanentLogbookError(apiErr.StatusCode):
+		// Any permanent 4xx is a refused refresh, whatever its error code:
+		// Concept2 answers 400 invalid_grant for an expired, revoked or used
+		// refresh token (before January 2027, 400 invalid_request).
 		return nil, false, true, s.awaitReconnect(ctx, post, "concept2 refused the token refresh", true)
 	case errors.Is(err, concept2.ErrNoAccessToken):
 		// Concept2 answered but issued no access token: the renewal was refused.

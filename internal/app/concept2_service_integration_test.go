@@ -1090,6 +1090,17 @@ func TestIntegration_Concept2Poster_UnusableTokensNeedReconnect(t *testing.T) {
 			},
 		},
 		{
+			// Concept2's answer before January 2027.
+			name:   "refresh refused (legacy invalid_request)",
+			expire: true,
+			script: func(lb *scriptedLogbook) {
+				lb.tokens = []scriptedAnswer{{http.StatusBadRequest, `{"error":"invalid_request","error_description":"The refresh token is invalid."}`}}
+			},
+			poster: func(pool *pgxpool.Pool, lb *scriptedLogbook, clock *testClock) *app.Concept2Service {
+				return posterFor(pool, lb.URL, clock, nil)
+			},
+		},
+		{
 			name:   "tokens fail to decrypt",
 			script: func(*scriptedLogbook) {},
 			poster: func(pool *pgxpool.Pool, lb *scriptedLogbook, clock *testClock) *app.Concept2Service {
@@ -1145,6 +1156,38 @@ func TestIntegration_Concept2Poster_UnusableTokensNeedReconnect(t *testing.T) {
 				t.Fatalf("status = %+v, want connected and needing reconnect", status)
 			}
 		})
+	}
+}
+
+// A 403 from Add Result means the access token lacks the results:write scope:
+// the post is not failed but waits, pending with its attempt given back, and
+// the connection is flagged needs_reconnect so nothing more is sent.
+func TestIntegration_Concept2Poster_MissingScopeNeedsReconnect(t *testing.T) {
+	clock := newTestClock()
+	lb := newScriptedLogbook(t)
+	lb.results = []scriptedAnswer{{http.StatusForbidden, `{"message":"Insufficient scope."}`}}
+	var poster *app.Concept2Service
+	f := finishedRace(t, nil, func(f *raceFixture) {
+		poster = posterFor(f.pool, lb.URL, clock, nil)
+		f.withResultPoster(poster)
+		connectConcept2(t, f.pool, f.users[0], "noscope")
+	})
+	if n := postDue(t, poster); n != 0 {
+		t.Fatalf("PostDue = %d, want 0", n)
+	}
+	if !needsReconnect(t, f.pool, f.users[0]) {
+		t.Fatal("connection not set needs_reconnect after 403")
+	}
+	if p := postStateOf(t, f.pool, f.race.ID); p.Status != "pending" || p.Attempts != 0 {
+		t.Fatalf("post after 403 = %+v, want pending with attempts 0", p)
+	}
+	if got := lb.received("/oauth/access_token"); len(got) != 0 {
+		t.Fatalf("Logbook got %d token requests, want none", len(got))
+	}
+	clock.Advance(time.Hour)
+	postDue(t, poster)
+	if got := len(lb.received(resultsPath)); got != 1 {
+		t.Fatalf("Logbook got %d posts, want 1", got)
 	}
 }
 
