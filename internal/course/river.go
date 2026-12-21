@@ -325,3 +325,62 @@ func abs(n int) int {
 	}
 	return n
 }
+
+// bankTile is the land tile row nearest the water on side s at tile column
+// x: the last tile with no water corner.
+func (b *builder) bankTile(s side, x int) int {
+	if s == north {
+		return min(b.river.waterN[x], b.river.waterN[x+1]) - 2
+	}
+	return max(b.river.waterS[x], b.river.waterS[x+1]) + 1
+}
+
+// shoreTile is the first tile of side s's bank that has water in it.
+func (b *builder) shoreTile(s side, x int) int {
+	if s == north {
+		return b.bankTile(s, x) + 1
+	}
+	return b.bankTile(s, x) - 1
+}
+
+// bankEdge is the land tile row nearest the water over columns x0..x1-1:
+// features on side s at or beyond it (inland) are clear of the water on
+// every column.
+func (b *builder) bankEdge(s side, x0, x1 int) int {
+	x0, x1 = max(0, x0), min(b.w, max(x1, x0+1))
+	e := b.bankTile(s, x0)
+	for x := x0 + 1; x < x1; x++ {
+		if s == north {
+			e = min(e, b.bankTile(s, x))
+		} else {
+			e = max(e, b.bankTile(s, x))
+		}
+	}
+	return e
+}
+
+// riverside is the corner row of a path hugging side s's bank around
+// corner column x: as near the water as dirt can go.
+func (b *builder) riverside(s side, x int) int {
+	e := b.bankEdge(s, x-2, x+2)
+	if s == north {
+		return e
+	}
+	return e + 1
+}
+
+// inland moves n rows from y away from the river on side s.
+func inland(s side, y, n int) int {
+	if s == north {
+		return y - n
+	}
+	return y + n
+}
+
+// landWidth is how many tiles of land side s has from edge to the map edge.
+func (b *builder) landWidth(s side, edge int) int {
+	if s == north {
+		return edge + 1
+	}
+	return b.h - edge
+}
