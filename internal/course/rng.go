@@ -63,6 +63,36 @@ func (r *rng) chance(pct int) bool {
 	return r.intn(100) < pct
 }
 
+// pick returns an index into weights, chosen in proportion to the weights.
+// It returns -1 when every weight is zero.
+func (r *rng) pick(weights []int) int {
+	total := 0
+	for _, w := range weights {
+		if w > 0 {
+			total += w
+		}
+	}
+	if total == 0 {
+		return -1
+	}
+	n := r.intn(total)
+	for i, w := range weights {
+		if w <= 0 {
+			continue
+		}
+		if n < w {
+			return i
+		}
+		n -= w
+	}
+	return -1
+}
+
+// pickOf returns one element of options, uniformly.
+func pickOf[T any](r *rng, options []T) T {
+	return options[r.intn(len(options))]
+}
+
 // noise is a stateless hash of a position: the same (seed, salt, x, y) always
 // gives the same value regardless of the order tiles are visited in. It picks
 // per-tile variety such as which grass tile to lay.

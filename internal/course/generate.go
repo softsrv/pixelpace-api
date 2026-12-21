@@ -12,6 +12,9 @@ type stage struct {
 
 var stages = []stage{
 	{"river", (*builder).makeRiver},
+	{"zones", (*builder).makeZones},
+	{"settlements", (*builder).settlements},
+	{"crossings", (*builder).crossings},
 }
 
 // River before the start line and after the finish, in tiles.

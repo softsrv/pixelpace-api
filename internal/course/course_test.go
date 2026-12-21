@@ -46,7 +46,7 @@ func TestGenerateIsDeterministic(t *testing.T) {
 // TestGolden pins the output for fixed inputs. If it fails, your change
 // alters existing courses: bump Version in params.go and update the hash.
 func TestGolden(t *testing.T) {
-	const want = "26f1d83d3c1807ab8d731a614c1fbbcdd5109a18cf6a959534607bedfbdebaba"
+	const want = "c833b55599bae807560094d10af1786cb168adea877af8d4e7fce5cad4da00b9"
 	sum := sha256.Sum256(encode(t, mustGenerate(t, Params{Seed: 2026, LengthMeters: 1000, Lanes: 4, Season: Summer, Biome: Mixed})))
 	if got := hex.EncodeToString(sum[:]); got != want {
 		t.Fatalf("course output changed (got %s): bump course.Version and update the hash in TestGolden", got)
@@ -158,6 +158,13 @@ func TestInvariants(t *testing.T) {
 					t.Fatalf("anchor %s has feature %d of %d", a.Kind, a.Feature, len(c.Features))
 				}
 			}
+			if p.Season == Winter {
+				for _, s := range c.Sprites {
+					if s.Tag == "lily-flower" || s.Tag == "sunflower" {
+						t.Fatalf("a %s in winter", s.Tag)
+					}
+				}
+			}
 		})
 	}
 }
@@ -165,12 +172,49 @@ func TestInvariants(t *testing.T) {
 // artDir is a pixelpace-art export checked out next to this repo.
 const artDir = "../../../pixelpace-art/dist"
 
-// TestCatalogMatchesArt checks the catalog against the art export, so a
-// renamed tag or a resized sprite fails here and not in an app.
+// TestCatalogMatchesArt checks sheets, tags and tilesets against the art
+// export, so a renamed tag or a resized sprite fails here and not in an app.
 // It skips without a pixelpace-art checkout.
 func TestCatalogMatchesArt(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(artDir, "manifest.json")); err != nil {
 		t.Skip("no pixelpace-art export at", artDir)
+	}
+	type sheetJSON struct {
+		Frames []struct {
+			SourceSize struct{ W, H int } `json:"sourceSize"`
+		} `json:"frames"`
+		Meta struct {
+			FrameTags []struct{ Name string } `json:"frameTags"`
+			Slices    []struct {
+				Name string
+				Keys []struct {
+					Bounds struct{ X, Y int }
+				}
+			} `json:"slices"`
+		} `json:"meta"`
+	}
+	tags := map[string]map[string]bool{}
+	for _, s := range allSheets {
+		data, err := os.ReadFile(filepath.Join(artDir, s.asset+".json"))
+		if err != nil {
+			t.Fatalf("%s: %v", s.asset, err)
+		}
+		var js sheetJSON
+		if err := json.Unmarshal(data, &js); err != nil {
+			t.Fatal(err)
+		}
+		if f := js.Frames[0].SourceSize; f.W != s.w || f.H != s.h {
+			t.Errorf("%s is %dx%d in the art, %dx%d in the catalog", s.asset, f.W, f.H, s.w, s.h)
+		}
+		for _, sl := range js.Meta.Slices {
+			if sl.Name == "pivot" && (sl.Keys[0].Bounds.X != s.pivotX || sl.Keys[0].Bounds.Y != s.pivotY) {
+				t.Errorf("%s pivot is %d,%d in the art, %d,%d in the catalog", s.asset, sl.Keys[0].Bounds.X, sl.Keys[0].Bounds.Y, s.pivotX, s.pivotY)
+			}
+		}
+		tags[s.asset] = map[string]bool{}
+		for _, tag := range js.Meta.FrameTags {
+			tags[s.asset][tag.Name] = true
+		}
 	}
 	for _, ts := range tilesets {
 		data, err := os.ReadFile(filepath.Join(artDir, ts.Name+".json"))
@@ -183,6 +227,25 @@ func TestCatalogMatchesArt(t *testing.T) {
 		}
 		if js.Count != ts.Count {
 			t.Errorf("%s has %d tiles in the art, %d in the catalog", ts.Name, js.Count, ts.Count)
+		}
+	}
+	// Every tag the generator places exists. Sweep enough courses to use
+	// every set in the catalog.
+	for seed := uint64(1); seed <= 40; seed++ {
+		for _, biome := range []Biome{Farmland, Woodland, Mixed} {
+			for _, season := range []Season{Spring, Summer, Autumn, Winter} {
+				c := mustGenerate(t, Params{Seed: seed, LengthMeters: 2000, Lanes: 3, Season: season, Biome: biome})
+				for _, s := range c.Sprites {
+					if !tags[s.Asset][s.Tag] {
+						t.Fatalf("%s has no tag %q (seed %d)", s.Asset, s.Tag, seed)
+					}
+				}
+				for _, a := range c.Anchors {
+					if a.Kind == AnchorMooring && !tags[sheetBoat.asset][a.Subject] {
+						t.Fatalf("boats have no tag %q", a.Subject)
+					}
+				}
+			}
 		}
 	}
 }
