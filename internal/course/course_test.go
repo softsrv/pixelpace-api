@@ -46,7 +46,7 @@ func TestGenerateIsDeterministic(t *testing.T) {
 // TestGolden pins the output for fixed inputs. If it fails, your change
 // alters existing courses: bump Version in params.go and update the hash.
 func TestGolden(t *testing.T) {
-	const want = "c833b55599bae807560094d10af1786cb168adea877af8d4e7fce5cad4da00b9"
+	const want = "7735fda2195ebf420757bd32818db85da95d2b3f2e8f7048e10ef1697cf9c071"
 	sum := sha256.Sum256(encode(t, mustGenerate(t, Params{Seed: 2026, LengthMeters: 1000, Lanes: 4, Season: Summer, Biome: Mixed})))
 	if got := hex.EncodeToString(sum[:]); got != want {
 		t.Fatalf("course output changed (got %s): bump course.Version and update the hash in TestGolden", got)
@@ -96,6 +96,20 @@ func TestRiverWidensWithLanes(t *testing.T) {
 		t.Errorf("8 lanes: %d water tiles across, not wider than 1 lane's %d", prev, first)
 	}
 }
+
+// herdOf maps each livestock tag to its pen species.
+var herdOf = func() map[string]string {
+	m := map[string]string{}
+	for _, h := range []herd{herdSheep, herdCows, herdHorses, herdPigs, herdChicken} {
+		for _, t := range h.tags {
+			m[t] = h.species
+		}
+		if h.leader != "" {
+			m[h.leader] = h.species
+		}
+	}
+	return m
+}()
 
 // TestInvariants generates many courses and checks what must always hold.
 // Generate itself fails if any tile has no art.
@@ -151,6 +165,31 @@ func TestInvariants(t *testing.T) {
 				}
 				if top, bottom := lanes(s.X); s.Y >= top-4 && s.Y < bottom+4 {
 					t.Fatalf("sprite %s/%s in the lanes at %d,%d", s.Asset, s.Tag, s.X, s.Y)
+				}
+			}
+			// Every pen holds one species, and every animal is in a pen.
+			var pens []Anchor
+			for _, a := range c.Anchors {
+				if a.Kind == AnchorPen {
+					pens = append(pens, a)
+				}
+			}
+			for _, s := range c.Sprites {
+				if s.Asset != sheetAnimal.asset {
+					continue
+				}
+				in := false
+				for _, pen := range pens {
+					r := pen.Rect
+					if s.X >= r.X && s.X < r.X+r.W && s.Y >= r.Y && s.Y < r.Y+r.H {
+						in = true
+						if herdOf[s.Tag] != pen.Subject {
+							t.Fatalf("a %s in a %s pen at %d,%d", s.Tag, pen.Subject, s.X, s.Y)
+						}
+					}
+				}
+				if !in {
+					t.Fatalf("a %s outside any pen at %d,%d", s.Tag, s.X, s.Y)
 				}
 			}
 			for _, a := range c.Anchors {

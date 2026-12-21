@@ -64,10 +64,11 @@ Middleware (internal/http/middleware/)  ← auth, CORS, rate limiting, security 
 |---|---|
 | `cmd/api` | Bootstrap: configuration, dependency wiring, background workers, HTTP startup and shutdown; the `migrate` subcommand (`migrate.go`) |
 | `db` | `embed.go` embeds `db/migrations` into the binary (`db.Migrations`); also holds `queries/` and the sqlc config |
+| `cmd/coursegen` | Dev tool: generate a course as JSON, or a PNG preview drawn with `../pixelpace-art/dist` (`go run ./cmd/coursegen -seed 42 -length 1000 -lanes 4 -png course.png`) |
 | `cmd/prsize` | CI pull-request size guard: counts changed files and lines against the bound in `.github/pr-size.json` and exits 1 past it |
 | `internal/app` | `AuthService`, `UserService`, `RoomService`, `RaceService`, `QuickMatchService`, `FriendService`, `LeaderboardService`, `Concept2Service`, and `RunTokenCleanup` |
 | `internal/auth` | JWT issue/validate, token hashing (SHA-256), refresh/reset/verification token generation |
-| `internal/course` | Deterministic race-course generator: seed + length, lanes, season, biome → river, villages, hamlets and bridges as tile layers, sprites and anchors (farms and wild country to follow). Not yet wired to races. See `doc.go` and, to add art, `catalog.go` |
+| `internal/course` | Deterministic race-course generator: seed + length, lanes, season, biome → river, villages, farms, bridges as tile layers, sprites and anchors. Not yet wired to races. See `doc.go` and, to add art, `catalog.go` |
 | `internal/concept2` | Concept2 Logbook OAuth and API client; AES-GCM token sealing |
 | `internal/db` | sqlc-generated repository code; never edit by hand — regenerate with `make sqlc-generate` |
 | `internal/email` | `Mailer` interface, `SMTPMailer`, `NoopMailer` for tests, and email templates |

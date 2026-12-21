@@ -288,6 +288,38 @@ func tileRect(x, y, w, h int) Rect {
 	return Rect{X: x * TileSize, Y: y * TileSize, W: w * TileSize, H: h * TileSize}
 }
 
+// fence draws a fence or wall around the tile rect (x, y, w, h): the rect
+// includes the fence line. A gate goes in the bottom edge at gateX unless
+// gateX < 0.
+func (b *builder) fence(x, y, w, h, base, gateX int) {
+	x1, y1 := x+w-1, y+h-1
+	for ty := y; ty <= y1; ty++ {
+		for tx := x; tx <= x1; tx++ {
+			if tx != x && tx != x1 && ty != y && ty != y1 {
+				continue
+			}
+			mask := 0
+			if ty > y && (tx == x || tx == x1) {
+				mask |= 1 // north
+			}
+			if tx < x1 && (ty == y || ty == y1) {
+				mask |= 2 // east
+			}
+			if ty < y1 && (tx == x || tx == x1) {
+				mask |= 4 // south
+			}
+			if tx > x && (ty == y || ty == y1) {
+				mask |= 8 // west
+			}
+			id := base + mask
+			if ty == y1 && tx == gateX && base == fenceWood {
+				id = gateClosed
+			}
+			b.decor[ty*b.w+tx] = gid(tsFence, id)
+		}
+	}
+}
+
 // finish turns corners, fields and overlays into layers and sorts sprites
 // into drawing order.
 func (b *builder) finish() (*Course, error) {
