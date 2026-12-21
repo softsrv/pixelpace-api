@@ -38,6 +38,10 @@ _Avoid_: Practice, free row, cooldown
 A ranking of each racer's own **personal-best** result (not every result they've ever posted) for a single Preset and **activity type** — Race or Time Trial. The two activity types never mix: the 500m Race Leaderboard and the 500m Time Trial Leaderboard are separate rankings. Warmup activities never appear on a leaderboard. Further filtered by a **time window** (All-Time / Month / Week — each its own ranking, not a combined one) and a **scope** (Global, or Friends-only). An "in your area" geography-based scope is a deferred future idea, not yet designed.
 _Avoid_: Rankings, standings
 
+**Course**:
+The generated river and country a race is rowed through: from before the start line to past the finish, one lane per boat. Made by the course generator from a seed, the Preset's distance, the lane count, a season and a biome; the same inputs and generator version always give the same course. Scenery only: a course never affects speed or results.
+_Avoid_: Level, track, map
+
 **Telemetry Sample**:
 A hardware-agnostic snapshot of a participant's rowing performance at a point in time (elapsed time, distance, stroke rate, power), translated from whatever device produced it before it reaches the server. The server never speaks a device-specific protocol.
 _Avoid_: PM5 data, raw metrics, BLE notification
