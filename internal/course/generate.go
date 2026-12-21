@@ -15,6 +15,10 @@ var stages = []stage{
 	{"zones", (*builder).makeZones},
 	{"settlements", (*builder).settlements},
 	{"crossings", (*builder).crossings},
+	{"farms", (*builder).farms},
+	{"cabins", (*builder).cabins},
+	{"markers", (*builder).markers},
+	{"wild", (*builder).wild},
 }
 
 // River before the start line and after the finish, in tiles.

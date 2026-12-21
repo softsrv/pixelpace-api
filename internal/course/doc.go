@@ -17,7 +17,7 @@
 // Everything refers to pixelpace-art assets by name and tag. To add art,
 // see catalog.go.
 //
-// Stages, in order (farms and the wild country come in later stages):
+// Stages, in order:
 //
 //	river        a meandering corridor for the lanes, two banks that wander on their own
 //	             (bays, narrows, straight runs), then smooth shallow and deep bands
@@ -27,6 +27,10 @@
 //	             cross lanes, dead ends and back lanes, a green with a chapel; buildings
 //	             face whichever path they front (buildings.go)
 //	crossings    bridges over the river, continuing alleys or lone footpaths
+//	farms        one farmhouse, a barn maybe, single-species pens, fields, orchards
+//	cabins       a lone cabin in a clearing, with a path to the water
+//	markers      distance signs every 250 m, spectator banks at start and finish
+//	wild         trees, plants and rocks by zone; reeds, lilies and willows by the water
 //
 // Terrain is corner-based (the pixelpace-art land README): each tile corner
 // has a level from deep water to grass, and each tile is chosen from its four

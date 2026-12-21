@@ -85,8 +85,17 @@ var (
 		map[string][2]int{faceS: {7, 32}, faceE: {-1, 38}, faceN: {-7, 31}, faceW: {0, 29}}}
 	typeHouse = &buildingType{sheetHouse, [2]int{3, 3}, [2]int{2, 3},
 		map[string][2]int{faceS: {15, 38}, faceE: {-1, 53}, faceN: {-15, 38}, faceW: {0, 35}}}
+	typeBarn     = &buildingType{sheetBarn, [2]int{3, 3}, [2]int{2, 3}, nil}
 	typeChapel   = &buildingType{sheetChapel, [2]int{2, 4}, [2]int{3, 3}, nil}
 	typeWindmill = &buildingType{sheetWindmill, [2]int{3, 3}, [2]int{3, 3}, nil}
+	typeCabin    = &buildingType{sheetCabin, [2]int{3, 2}, [2]int{2, 3},
+		map[string][2]int{faceS: {16, 28}, faceE: {0, 40}, faceN: {-16, 28}, faceW: {0, 21}}}
+	typeCabinPorch = &buildingType{sheetCabin, [2]int{3, 2}, [2]int{2, 3},
+		map[string][2]int{faceS: {20, 30}, faceE: {0, 47}, faceN: {-20, 30}, faceW: {0, 23}}}
+	typeCabinGable = &buildingType{sheetCabin, [2]int{2, 3}, [2]int{3, 2},
+		map[string][2]int{faceS: {0, 35}, faceE: {-6, 30}, faceN: {0, 29}, faceW: {5, 30}}}
+	typeAFrame = &buildingType{sheetCabin, [2]int{2, 2}, [2]int{2, 2},
+		map[string][2]int{faceS: {0, 35}, faceE: {-5, 33}, faceN: {0, 30}, faceW: {4, 33}}}
 )
 
 // building is a building type and its tag, without the facing.
@@ -135,12 +144,228 @@ var (
 	allCottages = []building{cottage("red"), cottage("thatch"), cottage("slate"), cottage("wood"), cottage("blue")}
 	chapel      = building{typeChapel, "stone"}
 	windmill    = building{typeWindmill, "turn"}
+	barns       = []building{{typeBarn, "red"}, {typeBarn, "grey"}}
+	// Log cabins for cabins in the woods, by biome.
+	logCabins = map[Biome][]building{
+		Woodland: {
+			{typeCabin, "cabin-pine-thatch"}, {typeCabin, "cabin-grey-shingle"}, {typeCabin, "cabin-walnut-sod"},
+			{typeCabinPorch, "cabin-porch-honey-sod"}, {typeCabinGable, "cabin-gable-pine-shingle"},
+			{typeAFrame, "aframe-walnut-sod"}, {typeAFrame, "aframe-honey-shingle"},
+		},
+		Mixed: {
+			{typeCabin, "cabin-honey-shingle"}, {typeCabin, "cabin-chestnut-moss"}, {typeCabin, "cabin-walnut-plank"},
+			{typeCabinPorch, "cabin-porch-chestnut-shingle"}, {typeCabinPorch, "cabin-porch-walnut-thatch"},
+			{typeCabinGable, "cabin-gable-chestnut-thatch"}, {typeCabinGable, "cabin-gable-honey-moss"},
+			{typeAFrame, "aframe-chestnut-plank"},
+		},
+		Farmland: {
+			{typeCabin, "cabin-honey-shingle"}, {typeCabinPorch, "cabin-porch-honey-sod"},
+			{typeCabinGable, "cabin-gable-walnut-plank"}, {typeCabinGable, "cabin-gable-honey-moss"},
+		},
+	}
 )
 
+// treeSet is a weighted choice of tree tags.
+type treeSet struct {
+	tags    []string
+	weights []int
+}
+
+// Trees by biome, for woods and forest. Fruit trees only grow in orchards
+// and gardens; willows and poplars by the water.
+var forestTrees = map[Biome]treeSet{
+	Farmland: {[]string{"oak-1", "oak-2", "oak-3", "beech", "chestnut", "linden", "elm", "walnut", "birch-1", "birch-2"}, []int{4, 4, 3, 3, 2, 2, 2, 1, 1, 1}},
+	Woodland: {[]string{"fir-1", "fir-2", "spruce", "pine", "birch-1", "birch-2", "beech", "oak-1", "oak-3"}, []int{5, 5, 4, 4, 2, 2, 2, 1, 1}},
+	Mixed:    {[]string{"oak-1", "oak-2", "oak-3", "beech", "fir-1", "fir-2", "spruce", "pine", "birch-1", "birch-2", "chestnut", "linden"}, []int{3, 3, 2, 3, 3, 2, 2, 2, 2, 1, 1, 1}},
+}
+
 var (
-	dockProps   = []string{"barrel", "crate", "crate", "barrel"}
-	mooredBoats = []string{"rowboat", "rowboat", "canoe", "canoe-red", "skiff", "punt"}
+	loneTrees      = []string{"oak-1", "oak-2", "oak-3", "elm", "linden", "chestnut", "beech", "walnut"}
+	waterTrees     = []string{"willow", "willow", "poplar", "birch-1"}
+	gardenTrees    = []string{"apple-1", "apple-2", "sapling", "linden"}
+	orchardTrees   = []string{"apple-1", "apple-2"}
+	citrusTrees    = []string{"orange", "lemon"}
+	woodsUndergrow = []string{"fern", "fern", "bush-1", "bush-2", "bush-3", "bush-small", "mushrooms", "berry-red", "berry-blue"}
+	meadowPlants   = []string{"grass-tuft", "grass-tuft", "tall-grass", "wildflowers", "daisies", "bush-small", "gorse"}
+	gardenPlants   = []string{"rose", "daisies", "wildflowers", "lavender", "sunflower", "bush-light", "bush-small"}
+	rocks          = []string{"rock-1", "rock-2", "rock-mossy"}
+	dockProps      = []string{"barrel", "crate", "crate", "barrel"}
+	mooredBoats    = []string{"rowboat", "rowboat", "canoe", "canoe-red", "skiff", "punt"}
+	cabinBoats     = []string{"canoe", "canoe-red", "coracle", "raft"}
 )
+
+// seasonal filters: what isn't out in a season.
+func plantInSeason(tag string, s Season) bool {
+	switch s {
+	case Winter:
+		switch tag {
+		case "wildflowers", "daisies", "sunflower", "rose", "lavender", "lily-flower", "mushrooms", "berry-red", "berry-blue":
+			return false
+		}
+	case Spring:
+		switch tag {
+		case "sunflower", "berry-red", "berry-blue", "mushrooms":
+			return false
+		}
+	case Autumn:
+		switch tag {
+		case "daisies", "lily-flower":
+			return false
+		}
+	}
+	return true
+}
+
+// Fence styles in tiles/fence: a tile id is base + the mask of the sides it
+// joins (north 1, east 2, south 4, west 8).
+const (
+	fenceWood  = 0
+	fenceStone = 20
+	gateClosed = 16
+	gateOpen   = 17
+)
+
+// Crops in tiles/farm.
+const (
+	cropTilled = iota
+	cropSprouts
+	cropLeafy
+	cropWheat
+	cropCorn
+	cropFlowers
+	cropLavender
+	cropPumpkins
+)
+
+var cropNames = []string{"tilled", "sprouts", "leafy", "wheat", "corn", "flowers", "lavender", "pumpkins"}
+
+// cropsIn lists what a general field grows in a season.
+func cropsIn(s Season) []int {
+	switch s {
+	case Spring:
+		return []int{cropTilled, cropSprouts, cropSprouts, cropLeafy, cropFlowers}
+	case Autumn:
+		return []int{cropWheat, cropCorn, cropPumpkins, cropTilled}
+	case Winter:
+		return []int{cropTilled}
+	default:
+		return []int{cropWheat, cropWheat, cropCorn, cropLeafy, cropSprouts}
+	}
+}
+
+// herd is one species group that shares an enclosure. A pen never mixes
+// herds: sheep and pigs are different farms, or at least different pens.
+type herd struct {
+	species string   // the pen anchor's Subject
+	tags    []string // livestock tags, weighted by repetition
+	// leader is at most one per pen (a rooster), "" for none.
+	leader  string
+	density int // animals per 100 interior tiles
+	min     int
+	max     int
+	// wall is the percent chance of a low stone wall instead of a fence.
+	wall int
+	// mud makes the pen floor bare dirt (pigs).
+	mud bool
+}
+
+var (
+	herdSheep   = herd{"sheep", []string{"sheep", "sheep", "sheep", "sheep", "sheep", "sheep-black"}, "", 9, 3, 10, 60, false}
+	herdCows    = herd{"cows", []string{"cow", "cow", "cow-brown"}, "", 6, 2, 7, 30, false}
+	herdHorses  = herd{"horses", []string{"horse", "horse", "horse-grey"}, "", 4, 1, 4, 0, false}
+	herdPigs    = herd{"pigs", []string{"pig"}, "", 14, 2, 5, 0, true}
+	herdChicken = herd{"chickens", []string{"chicken", "chicken", "hen-brown"}, "rooster", 30, 3, 8, 0, false}
+)
+
+// enclosure is one pen of a farm.
+type enclosure struct {
+	herd       herd
+	minW, maxW int // interior size in tiles
+	minH, maxH int
+	props      []string // placed beside the pen (a trough, hay)
+}
+
+// farmKind is a type of farm. Each farm has one farmhouse, optionally a barn,
+// and its own pens and fields, so every farm is something you'd see in the
+// country: a sheep farm, a dairy, a pig farm with a vegetable patch.
+type farmKind struct {
+	name       string
+	weight     map[Biome]int
+	barn       int // percent chance of a barn
+	enclosures []enclosure
+	// fields is how many crop fields, from minFields to maxFields.
+	minFields, maxFields int
+	// crops overrides the season's general crops (lavender farms).
+	crops     func(Season) []int
+	orchard   []string // tree tags for an orchard, nil for none
+	yardProps []string
+	// winter is false for farms with nothing to see in winter.
+	winter bool
+}
+
+var farmKinds = []farmKind{
+	{
+		name: "sheep", weight: map[Biome]int{Farmland: 4, Woodland: 2, Mixed: 4}, barn: 40,
+		enclosures: []enclosure{{herdSheep, 8, 14, 5, 9, []string{"trough", "hay-bale"}}},
+		yardProps:  []string{"woodpile", "barrel"}, winter: true,
+	},
+	{
+		name: "dairy", weight: map[Biome]int{Farmland: 4, Woodland: 1, Mixed: 3}, barn: 100,
+		enclosures: []enclosure{{herdCows, 8, 13, 5, 8, []string{"trough", "haystack"}}},
+		minFields:  0, maxFields: 1, yardProps: []string{"hay-bale", "barrel", "crate"}, winter: true,
+	},
+	{
+		name: "horses", weight: map[Biome]int{Farmland: 2, Woodland: 1, Mixed: 2}, barn: 100,
+		enclosures: []enclosure{{herdHorses, 6, 10, 4, 7, []string{"trough", "hay-bale"}}},
+		yardProps:  []string{"hay-bale", "barrel"}, winter: true,
+	},
+	{
+		name: "pigs", weight: map[Biome]int{Farmland: 2, Woodland: 2, Mixed: 2}, barn: 30,
+		enclosures: []enclosure{{herdPigs, 4, 6, 3, 4, []string{"trough"}}},
+		minFields:  1, maxFields: 2, yardProps: []string{"barrel", "woodpile"}, winter: true,
+	},
+	{
+		name: "poultry", weight: map[Biome]int{Farmland: 2, Woodland: 2, Mixed: 2}, barn: 0,
+		enclosures: []enclosure{{herdChicken, 3, 5, 2, 4, []string{"crate"}}},
+		minFields:  1, maxFields: 2, yardProps: []string{"woodpile", "beehive"}, winter: true,
+	},
+	{
+		name: "arable", weight: map[Biome]int{Farmland: 5, Woodland: 1, Mixed: 3}, barn: 80,
+		minFields: 2, maxFields: 4, yardProps: []string{"haystack", "hay-bale", "hay-bale", "crate"}, winter: true,
+	},
+	{
+		name: "mixed", weight: map[Biome]int{Farmland: 3, Woodland: 1, Mixed: 3}, barn: 70,
+		enclosures: []enclosure{{herdChicken, 3, 4, 2, 3, []string{"crate"}}},
+		minFields:  1, maxFields: 3, yardProps: []string{"haystack", "woodpile", "barrel"}, winter: true,
+	},
+	{
+		name: "orchard", weight: map[Biome]int{Farmland: 2, Woodland: 1, Mixed: 2}, barn: 0,
+		orchard: orchardTrees, yardProps: []string{"beehive", "beehive", "crate", "barrel"}, winter: true,
+	},
+	{
+		name: "citrus", weight: map[Biome]int{Farmland: 1, Mixed: 1}, barn: 0,
+		orchard: citrusTrees, yardProps: []string{"crate", "crate", "barrel"}, winter: false,
+	},
+	{
+		name: "lavender", weight: map[Biome]int{Farmland: 1, Mixed: 1}, barn: 0,
+		minFields: 2, maxFields: 3, crops: func(Season) []int { return []int{cropLavender} },
+		yardProps: []string{"beehive", "beehive", "beehive", "crate"}, winter: false,
+	},
+	{
+		name: "market-garden", weight: map[Biome]int{Farmland: 2, Woodland: 1, Mixed: 2}, barn: 0,
+		minFields: 3, maxFields: 5,
+		crops: func(s Season) []int {
+			if s == Winter {
+				return []int{cropTilled}
+			}
+			if s == Autumn {
+				return []int{cropPumpkins, cropLeafy, cropTilled, cropPumpkins}
+			}
+			return []int{cropLeafy, cropSprouts, cropFlowers, cropTilled}
+		},
+		yardProps: []string{"crate", "barrel", "planter", "well"}, winter: true,
+	},
+}
 
 // Tilesets, in gid order. Counts are the exported tile counts.
 var tilesets = []Tileset{
